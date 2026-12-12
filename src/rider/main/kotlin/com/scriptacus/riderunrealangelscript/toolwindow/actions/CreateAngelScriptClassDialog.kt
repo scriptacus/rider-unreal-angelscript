@@ -36,27 +36,17 @@ class CreateAngelScriptClassDialog(
     private val targetFolder: VirtualFile
 ) : DialogWrapper(project) {
     private val searchField = SearchTextField(true)
-    private val parentClassField = JBTextField("AActor")
+    private val parentClassField = JBTextField("AActor").apply { isEditable = false }
     private val classNameField = JBTextField("MyActor")
-    private val parentClassModel = DefaultListModel<String>()
+    private val parentClassHeading = JBLabel("Popular Unreal classes")
+    private val parentClassModel = DefaultListModel<AngelScriptApiService.ParentClass>()
     private val parentClassList = JList(parentClassModel)
     private val previewLabel = JBLabel()
-    private val parentClasses = linkedSetOf(
-        "AActor",
-        "APawn",
-        "ACharacter",
-        "APlayerController",
-        "AGameModeBase",
-        "APlayerState",
-        "UObject",
-        "UActorComponent",
-        "USceneComponent",
-        "UUserWidget",
-        "UDataAsset",
-        "UGameInstanceSubsystem",
-        "UWorldSubsystem",
-        "ULocalPlayerSubsystem"
-    )
+    private val parentClasses = linkedMapOf<String, AngelScriptApiService.ParentClass>().apply {
+        AngelScriptClassTemplate.fallbackParentClasses.forEach { name ->
+            put(name, AngelScriptApiService.ParentClass(name, ""))
+        }
+    }
 
     init {
         title = "New AngelScript Class"
@@ -79,6 +69,12 @@ class CreateAngelScriptClassDialog(
                     cellHasFocus
                 ) as JLabel
                 label.icon = AllIcons.Nodes.Class
+                val parentClass = value as? AngelScriptApiService.ParentClass
+                label.text = if (parentClass?.supertype.isNullOrBlank()) {
+                    parentClass?.name.orEmpty()
+                } else {
+                    "${parentClass?.name}  :  ${parentClass?.supertype}"
+                }
                 return label
             }
         }
@@ -91,7 +87,7 @@ class CreateAngelScriptClassDialog(
         })
         parentClassList.addListSelectionListener { event ->
             if (!event.valueIsAdjusting) {
-                parentClassList.selectedValue?.let { parentClassField.text = it }
+                parentClassList.selectedValue?.let { parentClassField.text = it.name }
             }
         }
         parentClassField.document.addDocumentListener(object : DocumentListener {
@@ -112,11 +108,11 @@ class CreateAngelScriptClassDialog(
         project.getService(AngelScriptApiService::class.java).getParentClasses { loadedClasses ->
             if (loadedClasses.isNotEmpty() && !project.isDisposed) {
                 ApplicationManager.getApplication().invokeLater {
+                    parentClasses.clear()
                     loadedClasses
                         .asSequence()
-                        .map { it.name }
-                        .filter(AngelScriptClassTemplate::isValidParentClass)
-                        .forEach { parentClasses.add(it) }
+                        .filter { AngelScriptClassTemplate.isValidParentClass(it.name) }
+                        .forEach { parentClasses[it.name] = it }
                     refreshParentClasses()
                 }
             }
@@ -125,7 +121,7 @@ class CreateAngelScriptClassDialog(
 
     override fun createCenterPanel(): JComponent {
         val searchPanel = JPanel(BorderLayout(0, 6)).apply {
-            add(JBLabel("Parent class"), BorderLayout.NORTH)
+            add(parentClassHeading, BorderLayout.NORTH)
             add(searchField, BorderLayout.CENTER)
         }
         val classListPanel = JPanel(BorderLayout(0, 6)).apply {
@@ -168,7 +164,10 @@ class CreateAngelScriptClassDialog(
     override fun doValidate(): ValidationInfo? {
         val parentClass = parentClassField.text.trim()
         if (!AngelScriptClassTemplate.isValidParentClass(parentClass)) {
-            return ValidationInfo("Choose or enter a parent class beginning with A or U.", parentClassField)
+            return ValidationInfo("Select an inheritable Unreal class.", parentClassList)
+        }
+        if (parentClass !in parentClasses) {
+            return ValidationInfo("Select an inheritable Unreal class from the list.", parentClassList)
         }
 
         val className = AngelScriptClassTemplate.className(classNameField.text, parentClass)
@@ -251,13 +250,19 @@ class CreateAngelScriptClassDialog(
 
     private fun refreshParentClasses() {
         val filter = searchField.text.trim()
-        val matchingClasses = parentClasses
-            .filter { filter.isEmpty() || it.contains(filter, ignoreCase = true) }
-            .sortedWith(compareBy<String> { it !in RECOMMENDED_PARENT_CLASSES }.thenBy { it })
-            .take(MAX_VISIBLE_CLASSES)
+        val matchingClasses = AngelScriptClassTemplate
+            .visibleParentClasses(parentClasses.values, filter)
+        parentClassHeading.text = if (filter.isEmpty()) {
+            "Popular Unreal classes"
+        } else {
+            "Inheritable Unreal classes"
+        }
         parentClassModel.clear()
         matchingClasses.forEach(parentClassModel::addElement)
-        parentClassList.setSelectedValue(parentClassField.text.trim(), true)
+        parentClassList.setSelectedValue(
+            matchingClasses.firstOrNull { it.name == parentClassField.text.trim() },
+            true
+        )
     }
 
     private fun refreshPreview() {
@@ -270,8 +275,4 @@ class CreateAngelScriptClassDialog(
         }
     }
 
-    private companion object {
-        const val MAX_VISIBLE_CLASSES = 2000
-        val RECOMMENDED_PARENT_CLASSES = setOf("AActor", "UObject", "UActorComponent", "UUserWidget")
-    }
 }

@@ -58,27 +58,50 @@ class AngelScriptContentRootProvider : ProjectActivity {
             object : ModuleRootListener {
                 override fun rootsChanged(event: ModuleRootEvent) {
                     scheduleScriptFolderDetection(project)
+                    scheduleRootModelReconciliation(project)
                 }
             }
         )
         scheduleScriptFolderDetection(project)
+        scheduleStartupReconciliation(project)
         LOG.info("AngelScriptContentRootProvider initialization complete")
     }
 
     private fun scheduleScriptFolderDetection(project: Project) {
         val future = com.intellij.util.concurrency.AppExecutorUtil.getAppScheduledExecutorService().schedule({
-            if (project.isDisposed) {
-                return@schedule
-            }
-
-            com.intellij.openapi.application.ReadAction.nonBlocking<Unit> {
-                detectAndRegisterScriptFolders(project)
-            }
-                .inSmartMode(project)
-                .submit(com.intellij.util.concurrency.AppExecutorUtil.getAppExecutorService())
+            submitDetection(project)
         }, DETECTION_DEBOUNCE_MS, TimeUnit.MILLISECONDS)
 
         scheduledDetection.getAndSet(future)?.cancel(false)
+    }
+
+    private fun scheduleStartupReconciliation(project: Project) {
+        // Rider can finish rebuilding the Unreal project model after the first roots change.
+        STARTUP_RECONCILIATION_DELAYS_MS.forEach { delay ->
+            com.intellij.util.concurrency.AppExecutorUtil.getAppScheduledExecutorService().schedule({
+                submitDetection(project)
+            }, delay, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    private fun scheduleRootModelReconciliation(project: Project) {
+        ROOT_MODEL_RECONCILIATION_DELAYS_MS.forEach { delay ->
+            com.intellij.util.concurrency.AppExecutorUtil.getAppScheduledExecutorService().schedule({
+                submitDetection(project)
+            }, delay, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    private fun submitDetection(project: Project) {
+        if (project.isDisposed) {
+            return
+        }
+
+        com.intellij.openapi.application.ReadAction.nonBlocking<Unit> {
+            detectAndRegisterScriptFolders(project)
+        }
+            .inSmartMode(project)
+            .submit(com.intellij.util.concurrency.AppExecutorUtil.getAppExecutorService())
     }
 
     private fun detectAndRegisterScriptFolders(project: Project) {
@@ -265,5 +288,7 @@ class AngelScriptContentRootProvider : ProjectActivity {
 
     private companion object {
         const val DETECTION_DEBOUNCE_MS = 500L
+        val STARTUP_RECONCILIATION_DELAYS_MS = listOf(1_000L, 2_500L, 5_000L, 10_000L, 20_000L)
+        val ROOT_MODEL_RECONCILIATION_DELAYS_MS = listOf(1_000L, 3_000L, 7_000L)
     }
 }

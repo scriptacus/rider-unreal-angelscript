@@ -1,6 +1,26 @@
 package com.scriptacus.riderunrealangelscript.toolwindow.actions
 
+import com.scriptacus.riderunrealangelscript.services.AngelScriptApiService
+
 object AngelScriptClassTemplate {
+    val popularParentClasses = listOf(
+        "AActor",
+        "ACharacter",
+        "APawn",
+        "APlayerController",
+        "AGameModeBase",
+        "UObject",
+        "UActorComponent",
+        "USceneComponent",
+        "UUserWidget",
+        "UDataAsset",
+        "UGameInstanceSubsystem",
+        "UWorldSubsystem",
+        "ULocalPlayerSubsystem"
+    )
+
+    val fallbackParentClasses = popularParentClasses + "APlayerState"
+
     fun className(name: String, parentClass: String): String? {
         if (!isValidParentClass(parentClass)) {
             return null
@@ -27,6 +47,25 @@ object AngelScriptClassTemplate {
         "UCLASS()\nclass $className : $parentClass\n{\n}\n"
 
     fun fileName(className: String): String = "$className.as"
+
+    fun visibleParentClasses(
+        parentClasses: Collection<AngelScriptApiService.ParentClass>,
+        search: String
+    ): List<AngelScriptApiService.ParentClass> {
+        val filter = search.trim()
+        return if (filter.isEmpty()) {
+            parentClasses
+                .filter { it.name in popularParentClasses }
+                .sortedBy { popularParentClasses.indexOf(it.name) }
+        } else {
+            parentClasses
+                .filter {
+                    it.name.contains(filter, ignoreCase = true) ||
+                        it.supertype.contains(filter, ignoreCase = true)
+                }
+                .sortedBy { it.name }
+        }
+    }
 
     fun isValidParentClass(parentClass: String): Boolean {
         val parts = parentClass.trim().split("::")

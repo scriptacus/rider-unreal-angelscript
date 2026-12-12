@@ -1,6 +1,7 @@
 package com.scriptacus.riderunrealangelscript.toolwindow.actions
 
 import com.intellij.testFramework.UsefulTestCase
+import com.scriptacus.riderunrealangelscript.services.AngelScriptApiService
 
 class AngelScriptClassTemplateTest : UsefulTestCase() {
     fun testActorParentUsesActorPrefixAndFilenameMatchesClass() {
@@ -28,5 +29,22 @@ class AngelScriptClassTemplateTest : UsefulTestCase() {
         assertTrue(AngelScriptClassTemplate.isValidParentClass("Gameplay::AActor"))
         assertFalse(AngelScriptClassTemplate.isValidParentClass("FVector"))
         assertFalse(AngelScriptClassTemplate.isValidParentClass("Gameplay::Invalid-Name"))
+    }
+
+    fun testParentPickerDefaultsToPopularClassesButSearchesAllClasses() {
+        val classes = listOf(
+            AngelScriptApiService.ParentClass("AActor", "UObject"),
+            AngelScriptApiService.ParentClass("UObject", ""),
+            AngelScriptApiService.ParentClass("UInventorySubsystem", "UGameInstanceSubsystem")
+        )
+
+        assertEquals(
+            listOf("AActor", "UObject"),
+            AngelScriptClassTemplate.visibleParentClasses(classes, "").map { it.name }
+        )
+        assertEquals(
+            listOf("UInventorySubsystem"),
+            AngelScriptClassTemplate.visibleParentClasses(classes, "inventory").map { it.name }
+        )
     }
 }
