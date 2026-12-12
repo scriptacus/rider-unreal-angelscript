@@ -3,8 +3,10 @@ package com.scriptacus.riderunrealangelscript.project
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.module.ModuleManager
-import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.project.ProjectTopics
+import com.intellij.openapi.roots.ModuleRootEvent
+import com.intellij.openapi.roots.ModuleRootListener
 import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.startup.ProjectActivity
@@ -14,6 +16,9 @@ import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileDeleteEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Automatically detects and registers AngelScript Script folders as module content roots.
@@ -42,20 +47,38 @@ class AngelScriptContentRootProvider : ProjectActivity {
 
     // Track content roots we've added to avoid redundant operations
     private val addedContentRoots = ConcurrentHashMap.newKeySet<String>()
+    private val scheduledDetection = AtomicReference<ScheduledFuture<*>?>()
 
     override suspend fun execute(project: Project) {
         LOG.info("AngelScriptContentRootProvider initializing for project: ${project.name}")
 
-        // Run Script folder detection in background to avoid EDT violations
-        com.intellij.openapi.application.ReadAction.nonBlocking<Unit> {
-            detectAndRegisterScriptFolders(project)
-        }
-            .inSmartMode(project)
-            .finishOnUiThread(com.intellij.openapi.application.ModalityState.defaultModalityState()) {
-                setupVfsListener(project)
-                LOG.info("AngelScriptContentRootProvider initialization complete")
+        setupVfsListener(project)
+        project.messageBus.connect().subscribe(
+            ProjectTopics.PROJECT_ROOTS,
+            object : ModuleRootListener {
+                override fun rootsChanged(event: ModuleRootEvent) {
+                    scheduleScriptFolderDetection(project)
+                }
             }
-            .submit(com.intellij.util.concurrency.AppExecutorUtil.getAppExecutorService())
+        )
+        scheduleScriptFolderDetection(project)
+        LOG.info("AngelScriptContentRootProvider initialization complete")
+    }
+
+    private fun scheduleScriptFolderDetection(project: Project) {
+        val future = com.intellij.util.concurrency.AppExecutorUtil.getAppScheduledExecutorService().schedule({
+            if (project.isDisposed) {
+                return@schedule
+            }
+
+            com.intellij.openapi.application.ReadAction.nonBlocking<Unit> {
+                detectAndRegisterScriptFolders(project)
+            }
+                .inSmartMode(project)
+                .submit(com.intellij.util.concurrency.AppExecutorUtil.getAppExecutorService())
+        }, DETECTION_DEBOUNCE_MS, TimeUnit.MILLISECONDS)
+
+        scheduledDetection.getAndSet(future)?.cancel(false)
     }
 
     private fun detectAndRegisterScriptFolders(project: Project) {
@@ -85,15 +108,20 @@ class AngelScriptContentRootProvider : ProjectActivity {
         return ScriptFolderDetector.detectScriptFolders(project)
     }
 
-    private fun findModuleForFolder(project: Project, folder: VirtualFile) = ModuleManager.getInstance(project)
-        .modules
-        .filter { !it.name.contains("ReSharper") }
-        .maxByOrNull { module ->
-            ModuleRootManager.getInstance(module).contentRoots
+    private fun findModuleForFolder(project: Project, folder: VirtualFile): com.intellij.openapi.module.Module? {
+        val modules = ModuleManager.getInstance(project).modules
+            .filter { !it.name.contains("ReSharper") }
+
+        return modules.mapNotNull { module ->
+            val rootLength = ModuleRootManager.getInstance(module).contentRoots
                 .filter { root -> root == folder || VfsUtilCore.isAncestor(root, folder, false) }
-                .maxOfOrNull { it.path.length } ?: -1
+                .maxOfOrNull { it.path.length }
+            rootLength?.let { module to it }
         }
-        ?: ModuleManager.getInstance(project).modules.firstOrNull { !it.name.contains("ReSharper") }
+            .maxByOrNull { it.second }
+            ?.first
+            ?: modules.firstOrNull()
+    }
 
     private fun addContentRootIfNotExists(module: com.intellij.openapi.module.Module, folder: VirtualFile) {
         val existingEntries = ModuleRootManager.getInstance(module).contentEntries
@@ -235,4 +263,7 @@ class AngelScriptContentRootProvider : ProjectActivity {
         )
     }
 
+    private companion object {
+        const val DETECTION_DEBOUNCE_MS = 500L
+    }
 }
