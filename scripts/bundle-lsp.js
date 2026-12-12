@@ -156,6 +156,42 @@ connection.onRequest("angelscript/navigateToCpp", (params) => {
   connection.console.log(\`[navigateToCpp] Not connected to Unreal Engine\`);
   return false;
 });
+connection.onRequest("angelscript/getParentClasses", () => {
+  const classes = [];
+  const seen = new Set();
+  const collectClasses = (namespace) => {
+    if (!namespace) return;
+    namespace.forEachSymbol((symbol) => {
+      if (!(symbol instanceof DBType) ||
+          symbol.isStruct ||
+          symbol.isEnum ||
+          symbol.isDelegate ||
+          symbol.isEvent ||
+          symbol.isPrimitive ||
+          symbol.isTemplateInstantiation ||
+          symbol.isTemplateType() ||
+          !/^[AU]/.test(symbol.name)) {
+        return;
+      }
+
+      const name = symbol.getQualifiedTypenameInNamespace(null);
+      if (seen.has(name)) return;
+      seen.add(name);
+      classes.push({
+        name,
+        supertype: symbol.supertype || ""
+      });
+    });
+
+    for (const childNamespace of namespace.childNamespaces.values()) {
+      collectClasses(childNamespace);
+    }
+  };
+
+  collectClasses(GetRootNamespace());
+  classes.sort((a, b) => a.name.localeCompare(b.name));
+  return classes;
+});
 `;
 
     // Find the location to insert the handlers (after angelscript/getAPIDetails)

@@ -3,16 +3,14 @@ package com.scriptacus.riderunrealangelscript.toolwindow.actions
 import com.intellij.icons.AllIcons
 import com.intellij.ide.actions.RevealFileAction
 import com.intellij.ide.projectView.ProjectView
-import com.intellij.ide.projectView.impl.nodes.ProjectViewProjectNode
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.command.WriteCommandAction
-import com.intellij.openapi.fileEditor.FileEditorManager
-import com.intellij.openapi.ui.InputValidator
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDirectory
+import com.scriptacus.riderunrealangelscript.AngelScriptIcons
 import com.scriptacus.riderunrealangelscript.project.ScriptFolderDetector
 import java.io.IOException
 
@@ -24,7 +22,8 @@ internal fun AnActionEvent.getSelectedDirectory(): VirtualFile? =
 /**
  * Action to create a new AngelScript file in a folder.
  */
-class NewFileAction(private val parentFolder: VirtualFile? = null) : AnAction("New AngelScript File...") {
+class NewFileAction(private val parentFolder: VirtualFile? = null) :
+    AnAction("New AngelScript File...", "Create an AngelScript class file", AngelScriptIcons.NewClassFile) {
     override fun update(e: AnActionEvent) {
         val folder = parentFolder ?: e.getSelectedDirectory()
         val isScriptFolder = folder?.isDirectory == true &&
@@ -41,32 +40,7 @@ class NewFileAction(private val parentFolder: VirtualFile? = null) : AnAction("N
             return
         }
 
-        val fileName = Messages.showInputDialog(
-            project,
-            "Enter file name:",
-            "New AngelScript File",
-            AllIcons.FileTypes.Text,
-            "NewFile.as",
-            object : InputValidator {
-                override fun checkInput(inputString: String): Boolean {
-                    return inputString.isNotBlank() &&
-                           (inputString.endsWith(".as") || inputString.endsWith(".ash"))
-                }
-
-                override fun canClose(inputString: String): Boolean {
-                    return checkInput(inputString)
-                }
-            }
-        ) ?: return
-
-        WriteCommandAction.runWriteCommandAction(project) {
-            try {
-                val newFile = targetFolder.createChildData(this, fileName)
-                FileEditorManager.getInstance(project).openFile(newFile, true)
-            } catch (ex: IOException) {
-                Messages.showErrorDialog(project, "Failed to create file: ${ex.message}", "Error")
-            }
-        }
+        CreateAngelScriptClassDialog(project, targetFolder).show()
     }
 }
 
