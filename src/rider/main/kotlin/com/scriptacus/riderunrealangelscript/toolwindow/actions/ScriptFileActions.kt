@@ -12,20 +12,21 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.ui.InputValidator
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiDirectory
 import com.scriptacus.riderunrealangelscript.project.ScriptFolderDetector
 import java.io.IOException
+
+internal fun AnActionEvent.getSelectedDirectory(): VirtualFile? =
+    getData(CommonDataKeys.VIRTUAL_FILE_ARRAY)?.singleOrNull()
+        ?: getData(CommonDataKeys.VIRTUAL_FILE)
+        ?: (getData(CommonDataKeys.PSI_ELEMENT) as? PsiDirectory)?.virtualFile
 
 /**
  * Action to create a new AngelScript file in a folder.
  */
 class NewFileAction(private val parentFolder: VirtualFile? = null) : AnAction("New AngelScript File...") {
     override fun update(e: AnActionEvent) {
-        val selectedFiles = e.getData(CommonDataKeys.VIRTUAL_FILE_ARRAY)
-        val folder = parentFolder ?: if (selectedFiles != null) {
-            selectedFiles.singleOrNull()
-        } else {
-            e.getData(CommonDataKeys.VIRTUAL_FILE)
-        }
+        val folder = parentFolder ?: e.getSelectedDirectory()
         val isScriptFolder = folder?.isDirectory == true &&
             (parentFolder != null || ScriptFolderDetector.isScriptFolderOrDescendant(folder))
         e.presentation.isEnabledAndVisible = isScriptFolder
@@ -33,11 +34,7 @@ class NewFileAction(private val parentFolder: VirtualFile? = null) : AnAction("N
 
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
-        val selectedFiles = e.getData(CommonDataKeys.VIRTUAL_FILE_ARRAY)
-        val targetFolder = parentFolder ?: (
-            if (selectedFiles != null) selectedFiles.singleOrNull()
-            else e.getData(CommonDataKeys.VIRTUAL_FILE)
-        ) ?: return
+        val targetFolder = parentFolder ?: e.getSelectedDirectory() ?: return
         if (!targetFolder.isDirectory ||
             (parentFolder == null && !ScriptFolderDetector.isScriptFolderOrDescendant(targetFolder))
         ) {
