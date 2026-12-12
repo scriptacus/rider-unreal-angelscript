@@ -134,7 +134,17 @@ jobs:
 
           echo "Extracted changelog:"
           cat changelog_body.txt
+      - name: Create and push Git tag
+        shell: bash
+        run: |
+          TAG="v${{ steps.get_version.outputs.VERSION }}"
 
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists."
+          else
+            git tag "$TAG"
+            git push origin "$TAG"
+          fi
       - name: Create GitHub Release
         id: create_release
         uses: softprops/action-gh-release@v2
