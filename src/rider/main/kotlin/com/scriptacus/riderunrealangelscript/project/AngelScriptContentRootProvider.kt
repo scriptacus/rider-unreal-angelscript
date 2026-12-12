@@ -70,15 +70,14 @@ class AngelScriptContentRootProvider : ProjectActivity {
             return
         }
 
-        val mainModule = findMainModule(project)
-        if (mainModule == null) {
-            LOG.warn("No main module found in project, cannot add content roots")
-            return
-        }
-
         scriptFolders.forEach { folder ->
             LOG.info("  - ${folder.path}")
-            addContentRootIfNotExists(mainModule, folder)
+            val module = findModuleForFolder(project, folder)
+            if (module == null) {
+                LOG.warn("No module found in project, cannot add content root: ${folder.path}")
+            } else {
+                addContentRootIfNotExists(module, folder)
+            }
         }
     }
 
@@ -86,41 +85,58 @@ class AngelScriptContentRootProvider : ProjectActivity {
         return ScriptFolderDetector.detectScriptFolders(project)
     }
 
-    private fun findMainModule(project: Project) = ModuleManager.getInstance(project)
+    private fun findModuleForFolder(project: Project, folder: VirtualFile) = ModuleManager.getInstance(project)
         .modules
-        .firstOrNull { !it.name.contains("ReSharper") }
+        .filter { !it.name.contains("ReSharper") }
+        .maxByOrNull { module ->
+            ModuleRootManager.getInstance(module).contentRoots
+                .filter { root -> root == folder || VfsUtilCore.isAncestor(root, folder, false) }
+                .maxOfOrNull { it.path.length } ?: -1
+        }
+        ?: ModuleManager.getInstance(project).modules.firstOrNull { !it.name.contains("ReSharper") }
 
     private fun addContentRootIfNotExists(module: com.intellij.openapi.module.Module, folder: VirtualFile) {
-        // Check if already in our tracking set
-        if (folder.path in addedContentRoots) {
-            LOG.debug("Content root already tracked: ${folder.path}")
-            return
-        }
+        val existingEntries = ModuleRootManager.getInstance(module).contentEntries
+        val containingEntry = existingEntries
+            .filter { entry ->
+                val root = entry.file
+                root != null && (root == folder || VfsUtilCore.isAncestor(root, folder, false))
+            }
+            .maxByOrNull { it.file!!.path.length }
 
-        // Check if already exists in module
-        val existingRoots = ModuleRootManager.getInstance(module).contentRoots
-        if (existingRoots.any { it.path == folder.path }) {
-            LOG.info("Content root already exists in module: ${folder.path}")
+        if (containingEntry?.sourceFolders?.any { sourceFolder ->
+                val sourceRoot = sourceFolder.file
+                sourceRoot != null &&
+                    (sourceRoot == folder || VfsUtilCore.isAncestor(sourceRoot, folder, false))
+            } == true
+        ) {
             addedContentRoots.add(folder.path)
+            LOG.info("Script folder already covered by a source root: ${folder.path}")
             return
         }
 
-        // Check if parent content root covers it
-        if (existingRoots.any { folder.path.startsWith(it.path) }) {
-            LOG.info("Content root already covered by parent: ${folder.path}")
-            return
-        }
-
-        // Add as content root - must run on EDT
-        LOG.info("Adding content root: ${folder.path}")
+        LOG.info("Registering Script folder as a source root: ${folder.path}")
         ApplicationManager.getApplication().invokeLater {
             ModuleRootModificationUtil.updateModel(module) { model ->
-                val contentEntry = model.addContentEntry(folder)
-                // Mark as source root
-                contentEntry.addSourceFolder(folder, false)
+                val contentEntry = model.contentEntries
+                    .filter { entry ->
+                        val root = entry.file
+                        root != null && (root == folder || VfsUtilCore.isAncestor(root, folder, false))
+                    }
+                    .maxByOrNull { it.file!!.path.length }
+                    ?: model.addContentEntry(folder)
+
+                val alreadyCovered = contentEntry.sourceFolders.any { sourceFolder ->
+                    val sourceRoot = sourceFolder.file
+                    sourceRoot != null &&
+                        (sourceRoot == folder || VfsUtilCore.isAncestor(sourceRoot, folder, false))
+                }
+                if (!alreadyCovered) {
+                    contentEntry.addSourceFolder(folder, false)
+                }
             }
             addedContentRoots.add(folder.path)
-            LOG.info("Content root added successfully: ${folder.path}")
+            LOG.info("Script folder registered successfully: ${folder.path}")
         }
     }
 
@@ -129,14 +145,18 @@ class AngelScriptContentRootProvider : ProjectActivity {
             return
         }
 
-        val mainModule = findMainModule(project) ?: return
+        val mainModule = findModuleForFolder(project, folder) ?: return
 
         LOG.info("Removing content root: ${folder.path}")
         ApplicationManager.getApplication().invokeLater {
             ModuleRootModificationUtil.updateModel(mainModule) { model ->
-                model.contentEntries.forEach { entry ->
+                model.contentEntries.toList().forEach { entry ->
                     if (entry.url == folder.url) {
                         model.removeContentEntry(entry)
+                    } else {
+                        entry.sourceFolders
+                            .filter { it.file == folder }
+                            .forEach(entry::removeSourceFolder)
                     }
                 }
             }
@@ -174,9 +194,9 @@ class AngelScriptContentRootProvider : ProjectActivity {
                                             it.extension == "uproject" || it.extension == "uplugin"
                                         }
                                         if (hasProjectFile) {
-                                            val mainModule = findMainModule(project)
-                                            if (mainModule != null) {
-                                                addContentRootIfNotExists(mainModule, file)
+                                            val module = findModuleForFolder(project, file)
+                                            if (module != null) {
+                                                addContentRootIfNotExists(module, file)
                                             }
                                         }
                                     }
@@ -185,9 +205,9 @@ class AngelScriptContentRootProvider : ProjectActivity {
                                 else if (file.extension == "uproject" || file.extension == "uplugin") {
                                     val scriptFolder = file.parent?.findChild("Script")
                                     if (scriptFolder?.isDirectory == true) {
-                                        val mainModule = findMainModule(project)
-                                        if (mainModule != null) {
-                                            addContentRootIfNotExists(mainModule, scriptFolder)
+                                        val module = findModuleForFolder(project, scriptFolder)
+                                        if (module != null) {
+                                            addContentRootIfNotExists(module, scriptFolder)
                                         }
                                     }
                                 }
