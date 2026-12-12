@@ -13,6 +13,30 @@ import com.intellij.psi.search.GlobalSearchScope
  */
 object ScriptFolderDetector {
     /**
+     * Checks whether [directory] is a Script folder or one of its descendants.
+     */
+    fun isScriptFolderOrDescendant(directory: VirtualFile): Boolean {
+        if (!directory.isDirectory) {
+            return false
+        }
+
+        var ancestor: VirtualFile? = directory
+        while (ancestor != null) {
+            if (ancestor.name == "Script") {
+                val scriptParent = ancestor.parent
+                if (scriptParent?.children?.any {
+                        !it.isDirectory && (it.extension == "uproject" || it.extension == "uplugin")
+                    } == true
+                ) {
+                    return true
+                }
+            }
+            ancestor = ancestor.parent
+        }
+        return false
+    }
+
+    /**
      * Finds all Script folders next to .uproject or .uplugin files.
      *
      * @param project The project to search
