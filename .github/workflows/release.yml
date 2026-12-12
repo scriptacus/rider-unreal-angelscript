@@ -151,6 +151,7 @@ jobs:
         with:
           name: "v${{ steps.get_version.outputs.VERSION }}"
           body_path: changelog_body.txt
+          tag_name: v${{ steps.get_version.outputs.VERSION }}
           draft: false
           prerelease: false
           files: |
