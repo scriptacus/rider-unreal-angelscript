@@ -124,16 +124,13 @@
                 text="AngelScript: Insert Parentheses"
                 description="Handles parenthesis insertion from LSP completion (currently no-op, relies on Rider's default behavior)"/>
 
-        <!-- Add a blank AngelScript file from the context menu of Unreal Script folders -->
-        <group id="angelscript.add"
-               class="com.scriptacus.riderunrealangelscript.toolwindow.actions.AngelScriptAddActionGroup"
-               text="Add"
-               popup="true">
-            <action id="angelscript.newFile"
-                    class="com.scriptacus.riderunrealangelscript.toolwindow.actions.NewFileAction"
-                    text="New AngelScript File..."/>
-            <add-to-group group-id="ProjectViewPopupMenu" anchor="first"/>
-        </group>
+        <!-- Add to the New submenu in the Project view and Add submenu in Rider's Solution Explorer. -->
+        <action id="angelscript.newFile"
+                class="com.scriptacus.riderunrealangelscript.toolwindow.actions.NewFileAction"
+                text="New AngelScript File...">
+            <add-to-group group-id="NewGroup" anchor="first"/>
+            <add-to-group group-id="BackendEntityFrameworkActionGroupNew" anchor="first"/>
+        </action>
     </actions>
 
 </idea-plugin>
