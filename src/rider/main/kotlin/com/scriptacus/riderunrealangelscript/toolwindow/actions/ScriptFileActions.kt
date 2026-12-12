@@ -6,19 +6,43 @@ import com.intellij.ide.projectView.ProjectView
 import com.intellij.ide.projectView.impl.nodes.ProjectViewProjectNode
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.ui.InputValidator
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.VirtualFile
+import com.scriptacus.riderunrealangelscript.project.ScriptFolderDetector
 import java.io.IOException
 
 /**
  * Action to create a new AngelScript file in a folder.
  */
-class NewFileAction(private val parentFolder: VirtualFile) : AnAction("New File...") {
+class NewFileAction(private val parentFolder: VirtualFile? = null) : AnAction("New AngelScript File...") {
+    override fun update(e: AnActionEvent) {
+        val selectedFiles = e.getData(CommonDataKeys.VIRTUAL_FILE_ARRAY)
+        val folder = parentFolder ?: if (selectedFiles != null) {
+            selectedFiles.singleOrNull()
+        } else {
+            e.getData(CommonDataKeys.VIRTUAL_FILE)
+        }
+        val isScriptFolder = folder?.isDirectory == true &&
+            (parentFolder != null || ScriptFolderDetector.isScriptFolderOrDescendant(folder))
+        e.presentation.isEnabledAndVisible = isScriptFolder
+    }
+
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
+        val selectedFiles = e.getData(CommonDataKeys.VIRTUAL_FILE_ARRAY)
+        val targetFolder = parentFolder ?: (
+            if (selectedFiles != null) selectedFiles.singleOrNull()
+            else e.getData(CommonDataKeys.VIRTUAL_FILE)
+        ) ?: return
+        if (!targetFolder.isDirectory ||
+            (parentFolder == null && !ScriptFolderDetector.isScriptFolderOrDescendant(targetFolder))
+        ) {
+            return
+        }
 
         val fileName = Messages.showInputDialog(
             project,
@@ -40,7 +64,7 @@ class NewFileAction(private val parentFolder: VirtualFile) : AnAction("New File.
 
         WriteCommandAction.runWriteCommandAction(project) {
             try {
-                val newFile = parentFolder.createChildData(this, fileName)
+                val newFile = targetFolder.createChildData(this, fileName)
                 FileEditorManager.getInstance(project).openFile(newFile, true)
             } catch (ex: IOException) {
                 Messages.showErrorDialog(project, "Failed to create file: ${ex.message}", "Error")
