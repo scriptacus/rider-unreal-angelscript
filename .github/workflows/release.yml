@@ -2,6 +2,11 @@ name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Release version (defaults to the latest version in CHANGELOG.md)
+        required: false
+        type: string
 
 
 jobs:
@@ -35,8 +40,22 @@ jobs:
       - name: Extract version from tag
         id: get_version
         shell: bash
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
         run: |
-          VERSION=${GITHUB_REF#refs/tags/v}
+          if [[ -n "$VERSION_INPUT" ]]; then
+            VERSION="${VERSION_INPUT#v}"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/v}"
+          else
+            VERSION=$(sed -nE 's/^## ([0-9]+\.[0-9]+\.[0-9]+([.-][[:alnum:].-]+)?(\+[[:alnum:].-]+)?)([[:space:]]+-.*)?$/\1/p' CHANGELOG.md | head -n 1)
+          fi
+
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][[:alnum:].-]+)?(\+[[:alnum:].-]+)?$ ]]; then
+            echo "::error::Unable to determine a valid release version. Specify the version input or add a SemVer entry to CHANGELOG.md."
+            exit 1
+          fi
+
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
           echo "Building version: $VERSION"
 
