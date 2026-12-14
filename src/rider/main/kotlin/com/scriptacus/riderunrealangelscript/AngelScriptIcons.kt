@@ -18,4 +18,7 @@ object AngelScriptIcons {
 
     @JvmField
     val FileIcon = IconLoader.getIcon("/icons/file-icon-dark-theme.svg", AngelScriptIcons::class.java)
+
+    @JvmField
+    val NewClassFile = IconLoader.getIcon("/icons/new-angelscript-class.svg", AngelScriptIcons::class.java)
 }

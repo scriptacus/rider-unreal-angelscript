@@ -26,6 +26,9 @@ This plugin bundles and integrates the AngelScript language server from the exce
 - **Semantic Highlighting** - Enhanced syntax highlighting when connected to Unreal Engine
 - **API Browser Tool Window** - Browse and search Unreal/AngelScript API documentation
 - **AngelScript File Window** - Browse .as files for your projects and plugins
+- **Automatic Saving** - Save edited `.as` files after 20 ms of inactivity so Unreal can process the changes
+- **New AngelScript Files** - Create blank `.as` files from the **Add** context menu in Unreal `Script` folders
+- **Script Folder Detection** - Register Unreal `Script` folders as source roots each time a project opens
 - **Unreal-Specific Features** - Support for UPROPERTY, UFUNCTION, delegates, and more
 - **Auto-Discovery** - Automatically finds Node.js runtime (if available)
 

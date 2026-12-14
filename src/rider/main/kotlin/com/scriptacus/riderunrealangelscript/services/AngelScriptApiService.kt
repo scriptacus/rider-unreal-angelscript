@@ -1,7 +1,6 @@
 package com.scriptacus.riderunrealangelscript.services
 
 import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.project.Project
@@ -24,6 +23,12 @@ class AngelScriptApiService(private val project: Project) {
     }
 
     private val gson = Gson()
+
+    data class ParentClass(
+        val name: String,
+        val supertype: String
+    )
+
     /**
      * Get API tree data from the language server.
      *
@@ -121,6 +126,26 @@ class AngelScriptApiService(private val project: Project) {
         }
     }
 
+    fun getParentClasses(callback: (List<ParentClass>) -> Unit) {
+        sendRequest("angelscript/getParentClasses", "") { result ->
+            val parentClasses = (result as? List<*>)
+                ?.mapNotNull { item ->
+                    val fields = convertToMap(item) ?: return@mapNotNull null
+                    val name = fields["name"] as? String ?: return@mapNotNull null
+                    ParentClass(
+                        name = name,
+                        supertype = fields["supertype"] as? String ?: ""
+                    )
+                }
+                ?: emptyList()
+
+            if (result == null) {
+                LOG.warn("angelscript/getParentClasses returned null - LSP server may not be connected")
+            }
+            callback(parentClasses)
+        }
+    }
+
     /**
      * Send a custom LSP request to the AngelScript language server using type-safe methods.
      *
@@ -153,6 +178,7 @@ class AngelScriptApiService(private val project: Project) {
                             "angelscript/getAPI" -> server.getAPI(params as String)
                             "angelscript/getAPIDetails" -> server.getAPIDetails(params)
                             "angelscript/getAPISearch" -> server.getAPISearch(params as String)
+                            "angelscript/getParentClasses" -> server.getParentClasses()
                             else -> {
                                 LOG.error("Unknown custom request method: $method")
                                 callback(null)

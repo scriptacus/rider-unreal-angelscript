@@ -94,12 +94,15 @@
         <!-- Send initial LSP configuration when project opens -->
         <postStartupActivity implementation="com.scriptacus.riderunrealangelscript.lsp.AngelScriptLspInitializer"/>
 
+        <!-- Save edited AngelScript files after a short debounce so Unreal can process them from disk -->
+        <postStartupActivity implementation="com.scriptacus.riderunrealangelscript.lsp.AngelScriptAutoSaveActivity"/>
+
         <!-- Auto-switch between AngelScript Files and Solution Explorer tool windows -->
         <postStartupActivity implementation="com.scriptacus.riderunrealangelscript.toolwindow.ToolWindowSwitcher"/>
 
         <!-- Detect and register AngelScript Script folders as module content roots -->
         <postStartupActivity implementation="com.scriptacus.riderunrealangelscript.project.AngelScriptContentRootProvider"/>
-G    </extensions>
+    </extensions>
 
     <extensions defaultExtensionNs="com.redhat.devtools.lsp4ij">
         <server id="angelscript-lsp" factoryClass="com.scriptacus.riderunrealangelscript.lsp.AngelScriptLanguageServerFactory"/>
@@ -120,6 +123,14 @@ G    </extensions>
                 class="com.scriptacus.riderunrealangelscript.actions.AngelScriptParenAction"
                 text="AngelScript: Insert Parentheses"
                 description="Handles parenthesis insertion from LSP completion (currently no-op, relies on Rider's default behavior)"/>
+
+        <!-- Add to the New submenu in the Project view and Add submenu in Rider's Solution Explorer. -->
+        <action id="angelscript.newFile"
+                class="com.scriptacus.riderunrealangelscript.toolwindow.actions.NewFileAction"
+                text="New AngelScript File...">
+            <add-to-group group-id="NewGroup" anchor="first"/>
+            <add-to-group group-id="BackendEntityFrameworkActionGroupNew" anchor="first"/>
+        </action>
     </actions>
 
 </idea-plugin>

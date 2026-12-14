@@ -41,6 +41,12 @@ interface AngelScriptLanguageServer : LanguageServer {
     fun getAPISearch(filter: String): CompletableFuture<List<*>>
 
     /**
+     * List Unreal class types that can be used as AngelScript class parents.
+     */
+    @JsonRequest("angelscript/getParentClasses")
+    fun getParentClasses(): CompletableFuture<List<*>>
+
+    /**
      * Get C++ symbol information for a symbol at a given position.
      * Custom LSP request: angelscript/getCppSymbol
      *
